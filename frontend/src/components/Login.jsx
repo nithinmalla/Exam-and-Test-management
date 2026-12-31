@@ -46,20 +46,22 @@ const Login = () => {
 
                 <form onSubmit={handleLogin}>
                     <div style={{ marginBottom: '1rem' }}>
-                        <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.875rem', fontWeight: '500', color: 'var(--text-muted)' }}>First Name (Username)</label>
+                        <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.875rem', fontWeight: '500', color: 'var(--text-muted)' }}>Email, or admin username</label>
                         <input
                             type="text"
                             value={username}
+                            autoComplete="username"
                             onChange={(e) => setUsername(e.target.value)}
                             className="form-control"
                             required
                         />
                     </div>
                     <div style={{ marginBottom: '1.5rem' }}>
-                        <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.875rem', fontWeight: '500', color: 'var(--text-muted)' }}>Last Name (Password)</label>
+                        <label style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.875rem', fontWeight: '500', color: 'var(--text-muted)' }}>Password</label>
                         <input
                             type="password"
                             value={password}
+                            autoComplete="current-password"
                             onChange={(e) => setPassword(e.target.value)}
                             className="form-control"
                             required
@@ -72,12 +74,6 @@ const Login = () => {
                     </button>
                 </form>
 
-                <div style={{ marginTop: '1.5rem', fontSize: '0.75rem', color: 'var(--text-muted)', textAlign: 'center' }}>
-                    <p>Demo accounts:</p>
-                    <p>Admin: admin / admin123</p>
-                    <p>Teacher: Alan / Turing</p>
-                    <p>Student: John / Doe</p>
-                </div>
             </div>
         </div>
     );

@@ -7,8 +7,9 @@ USE exam_management_system;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- 1. Insert Admins
+-- Nobody here can sign in until you give them a password: see the README.
 INSERT INTO admin (username, password_hash, email) VALUES
-('admin01', 'hash_of_secure_password', 'admin01@university.edu');
+('admin01', 'not-set', 'admin01@university.edu');
 
 -- 2. Insert Teachers
 INSERT INTO teacher (first_name, last_name, email, phone, department, hire_date) VALUES

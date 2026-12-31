@@ -75,6 +75,29 @@ Follow these steps to deploy the database instance locally:
     mysql -u root -p < database/queries.sql
     ```
 
+### Run the web app
+
+1.  **Configure the server.** Copy `backend/.env.example` to `backend/.env`, then fill in your database details and a `JWT_SECRET`. The server won't start without the secret.
+
+2.  **Create an admin.** You'll be asked for a password of at least 8 characters.
+    ```bash
+    cd backend
+    npm install
+    npm run set-password -- admin admin01 admin01@university.edu
+    ```
+
+3.  **Start the server and the screens**, in two terminals:
+    ```bash
+    cd backend && npm start
+    ```
+    ```bash
+    cd frontend && npm install && npm run dev
+    ```
+
+Admins sign in with their username, teachers and students with their email. An admin sets passwords on the Students and Teachers pages, or you can run `npm run set-password -- teacher alan.turing@university.edu`.
+
+**Already have a database?** Don't run `schema.sql` again, because it deletes everything. Run `database/add_passwords.sql` once, then set passwords as above.
+
 ## 🔍 Sample Queries
 
 Here's an example of aggregating standard deviation and complex exam passing metrics:

@@ -12,6 +12,7 @@ const TeachersList = () => {
         first_name: '',
         last_name: '',
         email: '',
+        password: '',
         phone: '',
         department: '',
         hire_date: ''
@@ -40,13 +41,14 @@ const TeachersList = () => {
         if (teacher) {
             setEditingTeacher(teacher);
             const formattedDate = teacher.hire_date ? new Date(teacher.hire_date).toISOString().split('T')[0] : '';
-            setFormData({ ...teacher, hire_date: formattedDate });
+            setFormData({ ...teacher, password: '', hire_date: formattedDate });
         } else {
             setEditingTeacher(null);
             setFormData({
                 first_name: '',
                 last_name: '',
                 email: '',
+                password: '',
                 phone: '',
                 department: '',
                 hire_date: new Date().toISOString().split('T')[0]
@@ -76,7 +78,7 @@ const TeachersList = () => {
                 fetchTeachers();
                 handleCloseModal();
             })
-            .catch(err => alert('Error saving teacher'));
+            .catch(err => alert(err.response?.data?.error || 'Error saving teacher'));
     };
 
     const handleDelete = (id) => {
@@ -160,6 +162,10 @@ const TeachersList = () => {
                             <div className="form-group">
                                 <label>Email</label>
                                 <input type="email" className="form-control" name="email" value={formData.email} onChange={handleChange} required />
+                            </div>
+                            <div className="form-group">
+                                <label>{editingTeacher ? 'New Password (leave blank to keep the current one)' : 'Password'}</label>
+                                <input type="password" className="form-control" name="password" value={formData.password} onChange={handleChange} minLength={8} autoComplete="new-password" required={!editingTeacher} />
                             </div>
                             <div className="form-group">
                                 <label>Phone Number</label>

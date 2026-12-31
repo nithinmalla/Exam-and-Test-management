@@ -13,6 +13,7 @@ const StudentsList = () => {
         first_name: '',
         last_name: '',
         email: '',
+        password: '',
         phone: '',
         dob: '',
         batch_year: new Date().getFullYear()
@@ -42,7 +43,7 @@ const StudentsList = () => {
             setEditingStudent(student);
             // Format the date string for the HTML input (YYYY-MM-DD)
             const formattedDob = student.dob ? new Date(student.dob).toISOString().split('T')[0] : '';
-            setFormData({ ...student, dob: formattedDob });
+            setFormData({ ...student, password: '', dob: formattedDob });
         } else {
             setEditingStudent(null);
             setFormData({
@@ -50,6 +51,7 @@ const StudentsList = () => {
                 first_name: '',
                 last_name: '',
                 email: '',
+                password: '',
                 phone: '',
                 dob: '',
                 batch_year: new Date().getFullYear()
@@ -79,7 +81,7 @@ const StudentsList = () => {
                 fetchStudents();
                 handleCloseModal();
             })
-            .catch(err => alert('Error saving student'));
+            .catch(err => alert(err.response?.data?.error || 'Error saving student'));
     };
 
     const handleDelete = (id) => {
@@ -167,6 +169,10 @@ const StudentsList = () => {
                             <div className="form-group">
                                 <label>Email</label>
                                 <input type="email" className="form-control" name="email" value={formData.email} onChange={handleChange} required />
+                            </div>
+                            <div className="form-group">
+                                <label>{editingStudent ? 'New Password (leave blank to keep the current one)' : 'Password'}</label>
+                                <input type="password" className="form-control" name="password" value={formData.password} onChange={handleChange} minLength={8} autoComplete="new-password" required={!editingStudent} />
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px' }}>
                                 <div className="form-group">

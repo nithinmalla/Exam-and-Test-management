@@ -2,40 +2,48 @@ const express = require('express');
 const cors = require('cors');
 const db = require('./db');
 const jwt = require('jsonwebtoken');
+const { hashPassword, verifyPassword, passwordProblem } = require('./passwords');
 require('dotenv').config();
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_exam_key_123';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  console.error('Set JWT_SECRET (at least 32 characters) in backend/.env. See .env.example.');
+  process.exit(1);
+}
 
 // API health check
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
 // --- AUTHENTICATION ---
+// Admins sign in with their username, teachers and students with their email.
 app.post('/api/login', async (req, res) => {
-  const { username, password } = req.body;
-
-  if (username === 'admin' && password === 'admin123') {
-    const token = jwt.sign({ role: 'admin' }, JWT_SECRET, { expiresIn: '1d' });
-    return res.json({ token, role: 'admin' });
+  const { username, password } = req.body || {};
+  if (typeof username !== 'string' || typeof password !== 'string' || password.length > 200) {
+    return res.status(400).json({ error: 'Enter your username and password' });
   }
 
   try {
-    const [teachers] = await db.query('SELECT * FROM teacher WHERE first_name = ? AND last_name = ?', [username, password]);
-    if (teachers.length > 0) {
-      const token = jwt.sign({ role: 'teacher', teacher_id: teachers[0].teacher_id }, JWT_SECRET, { expiresIn: '1d' });
-      return res.json({ token, role: 'teacher', teacher_id: teachers[0].teacher_id });
-    }
+    const [admins] = await db.query('SELECT admin_id, password_hash FROM admin WHERE username = ?', [username]);
+    const [teachers] = await db.query('SELECT teacher_id, password_hash FROM teacher WHERE email = ?', [username]);
+    const [students] = await db.query('SELECT student_id, password_hash FROM student WHERE email = ?', [username]);
 
-    const [students] = await db.query('SELECT * FROM student WHERE first_name = ? AND last_name = ?', [username, password]);
-    if (students.length > 0) {
-      const token = jwt.sign({ role: 'student', student_id: students[0].student_id }, JWT_SECRET, { expiresIn: '1d' });
-      return res.json({ token, role: 'student', student_id: students[0].student_id });
-    }
+    // Every role is checked each time, so timing does not show which one matched.
+    const [isAdmin, isTeacher, isStudent] = await Promise.all(
+      [admins, teachers, students].map(rows => verifyPassword(password, rows[0] && rows[0].password_hash))
+    );
 
-    return res.status(401).json({ error: 'Invalid credentials' });
+    let user;
+    if (isAdmin) user = { role: 'admin', admin_id: admins[0].admin_id };
+    else if (isTeacher) user = { role: 'teacher', teacher_id: teachers[0].teacher_id };
+    else if (isStudent) user = { role: 'student', student_id: students[0].student_id };
+    else return res.status(401).json({ error: 'Invalid credentials' });
+
+    const token = jwt.sign(user, JWT_SECRET, { expiresIn: '1d' });
+    res.json({ token, ...user });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Database query failed' });
@@ -268,7 +276,7 @@ app.get('/api/exams/:id/questions', authenticateToken, async (req, res) => {
 // Get all students
 app.get('/api/students', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
-    const [students] = await db.query('SELECT * FROM student ORDER BY created_at DESC');
+    const [students] = await db.query('SELECT student_id, enrollment_no, first_name, last_name, email, phone, dob, batch_year, created_at FROM student ORDER BY created_at DESC');
     res.json(students);
   } catch (err) {
     console.error(err);
@@ -278,12 +286,14 @@ app.get('/api/students', authenticateToken, authorizeRoles('admin'), async (req,
 
 // Add a student
 app.post('/api/students', authenticateToken, authorizeRoles('admin'), async (req, res) => {
-  const { enrollment_no, first_name, last_name, email, phone, dob, batch_year } = req.body;
+  const { enrollment_no, first_name, last_name, email, phone, dob, batch_year, password } = req.body;
+  const problem = passwordProblem(password);
+  if (problem) return res.status(400).json({ error: problem });
   try {
     const [result] = await db.query(
-      `INSERT INTO student (enrollment_no, first_name, last_name, email, phone, dob, batch_year) 
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [enrollment_no, first_name, last_name, email, phone, dob, batch_year]
+      `INSERT INTO student (enrollment_no, first_name, last_name, email, phone, dob, batch_year, password_hash) 
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [enrollment_no, first_name, last_name, email, phone, dob, batch_year, await hashPassword(password)]
     );
     res.json({ message: 'Student added', student_id: result.insertId });
   } catch (err) {
@@ -295,13 +305,18 @@ app.post('/api/students', authenticateToken, authorizeRoles('admin'), async (req
 // Edit a student
 app.put('/api/students/:id', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   const { id } = req.params;
-  const { enrollment_no, first_name, last_name, email, phone, dob, batch_year } = req.body;
+  const { enrollment_no, first_name, last_name, email, phone, dob, batch_year, password } = req.body;
+  const problem = password ? passwordProblem(password) : null; // blank keeps the current one
+  if (problem) return res.status(400).json({ error: problem });
   try {
     await db.query(
       `UPDATE student SET enrollment_no=?, first_name=?, last_name=?, email=?, phone=?, dob=?, batch_year=? 
        WHERE student_id=?`,
       [enrollment_no, first_name, last_name, email, phone, dob, batch_year, id]
     );
+    if (password) {
+      await db.query('UPDATE student SET password_hash=? WHERE student_id=?', [await hashPassword(password), id]);
+    }
     res.json({ message: 'Student updated' });
   } catch (err) {
     console.error(err);
@@ -324,18 +339,20 @@ app.delete('/api/students/:id', authenticateToken, authorizeRoles('admin'), asyn
 // --- TEACHERS ROUTES ---
 app.get('/api/teachers', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   try {
-    const [teachers] = await db.query('SELECT * FROM teacher ORDER BY first_name');
+    const [teachers] = await db.query('SELECT teacher_id, first_name, last_name, email, phone, department, hire_date, created_at FROM teacher ORDER BY first_name');
     res.json(teachers);
   } catch (err) { res.status(500).json({ error: 'Database fetch failed' }); }
 });
 
 app.post('/api/teachers', authenticateToken, authorizeRoles('admin'), async (req, res) => {
-  const { first_name, last_name, email, phone, department, hire_date } = req.body;
+  const { first_name, last_name, email, phone, department, hire_date, password } = req.body;
+  const problem = passwordProblem(password);
+  if (problem) return res.status(400).json({ error: problem });
   try {
     const [result] = await db.query(
-      `INSERT INTO teacher (first_name, last_name, email, phone, department, hire_date) 
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [first_name, last_name, email, phone, department, hire_date]
+      `INSERT INTO teacher (first_name, last_name, email, phone, department, hire_date, password_hash) 
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [first_name, last_name, email, phone, department, hire_date, await hashPassword(password)]
     );
     res.json({ message: 'Teacher added', teacher_id: result.insertId });
   } catch (err) {
@@ -346,13 +363,18 @@ app.post('/api/teachers', authenticateToken, authorizeRoles('admin'), async (req
 
 app.put('/api/teachers/:id', authenticateToken, authorizeRoles('admin'), async (req, res) => {
   const { id } = req.params;
-  const { first_name, last_name, email, phone, department, hire_date } = req.body;
+  const { first_name, last_name, email, phone, department, hire_date, password } = req.body;
+  const problem = password ? passwordProblem(password) : null; // blank keeps the current one
+  if (problem) return res.status(400).json({ error: problem });
   try {
     await db.query(
       `UPDATE teacher SET first_name=?, last_name=?, email=?, phone=?, department=?, hire_date=? 
        WHERE teacher_id=?`,
       [first_name, last_name, email, phone, department, hire_date, id]
     );
+    if (password) {
+      await db.query('UPDATE teacher SET password_hash=? WHERE teacher_id=?', [await hashPassword(password), id]);
+    }
     res.json({ message: 'Teacher updated' });
   } catch (err) {
     console.error(err);
@@ -442,7 +464,7 @@ app.get('/api/teacher/subjects', authenticateToken, authorizeRoles('teacher'), a
 app.get('/api/teacher/students', authenticateToken, authorizeRoles('teacher'), async (req, res) => {
   try {
     const [students] = await db.query(`
-      SELECT DISTINCT st.* FROM student st
+      SELECT DISTINCT st.student_id, st.enrollment_no, st.first_name, st.last_name, st.email, st.phone, st.dob, st.batch_year, st.created_at FROM student st
       JOIN subject_student ss ON st.student_id = ss.student_id
       JOIN subject s ON ss.subject_id = s.subject_id
       WHERE s.teacher_id = ?

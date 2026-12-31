@@ -26,6 +26,7 @@ CREATE TABLE teacher (
     first_name VARCHAR(50) NOT NULL,
     last_name VARCHAR(50) NOT NULL,
     email VARCHAR(100) NOT NULL UNIQUE,
+    password_hash VARCHAR(255),  -- empty means this person cannot sign in yet
     phone VARCHAR(15),
     department VARCHAR(100),
     hire_date DATE,
@@ -41,6 +42,7 @@ CREATE TABLE student (
     first_name VARCHAR(50) NOT NULL,
     last_name VARCHAR(50) NOT NULL,
     email VARCHAR(100) NOT NULL UNIQUE,
+    password_hash VARCHAR(255),  -- empty means this person cannot sign in yet
     phone VARCHAR(15),
     dob DATE,
     batch_year INT,
